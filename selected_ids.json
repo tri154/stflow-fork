@@ -1,0 +1,6 @@
+{
+  "Breast": ["TENX13", "TENX14"],
+  "Kidney": ["NCBI699", "NCBI703"],
+  "Liver": ["NCBI642", "NCBI643"],
+  "Lung": ["MEND85", "MEND86"]
+}

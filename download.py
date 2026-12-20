@@ -10,6 +10,7 @@ from huggingface_hub import HfApi
 from fnmatch import fnmatch
 import shutil
 from pathlib import Path
+import json
 
 def check_exist(list_patterns):
     repo_id = 'MahmoodLab/hest'
@@ -77,22 +78,27 @@ def download_data(ids_to_query, source_dataroot):
     download_hest(list_patterns, source_dataroot)
 
 
-def download_with_filter(args, csv_path, organs, suffixes):
+def download_with_filter(args, csv_path, organs, suffixes, selected_ids=None):
     local_dir = args.data_dir
     meta_df = pd.read_csv(csv_path)
-    subdatasets = list()
+    subdatasets = dict()
     dfs = dict()
 
     for organ in organs:
         new_df = meta_df[(meta_df['organ'] == organ) & (meta_df['species'] == 'Homo sapiens') & (meta_df['st_technology'] == 'Visium')]
-        print(organ, len(new_df))
         subdataset_dir = os.path.join(local_dir, f"hest-{organ}")
         os.makedirs(subdataset_dir, exist_ok=True)
         new_df.to_csv(os.path.join(subdataset_dir, f"hest-{organ}.csv"))
         dfs[organ] = new_df
 
+
     for organ, df in dfs.items():
-        ids = df['id'].values
+        if selected_ids is not None:
+            ids = selected_ids[organ]
+        else:
+            ids = df['id'].values
+
+        print(organ, len(ids))
 
         list_patterns = [
             f"**/{id}{suffix}"
@@ -107,7 +113,7 @@ def download_with_filter(args, csv_path, organs, suffixes):
         # DEBUG
 
         subdataset_dir = os.path.join(local_dir, f"hest-{organ}")
-        subdatasets.append(subdataset_dir)
+        subdatasets[organ] = (subdataset_dir, ids)
         if args.est:
             print(f"{organ}: " + estimate_download_size(list_patterns))
         else:
@@ -115,7 +121,11 @@ def download_with_filter(args, csv_path, organs, suffixes):
         
     return subdatasets
 
-def to_stflow_format(sub_dir):
+def to_stflow_format(sub_dir, ids, create_splits=False):
+    """
+        create_splits=True, assume that there only 2 ids, pick
+        the first one as train sample, the second one as test sample.
+    """
     sub_dir = Path(sub_dir)
     dirs = ["st", "patches", "splits", "patches_vis"]
     dirs = [Path(dir) for dir in dirs]
@@ -126,11 +136,50 @@ def to_stflow_format(sub_dir):
     new_adata_path = adata_path.parent / "adata"
     if adata_path.exists() and not new_adata_path.exists():
         adata_path.rename(new_adata_path)
+    else:
+        adata_path = new_adata_path
 
     # patches vis
     new_vis_path = vis_path.parent / Path("patches/vis")
     if vis_path.exists() and not new_vis_path.exists():
         shutil.move(vis_path, new_vis_path)
+    else:
+        vis_path = new_vis_path
+
+    # splits
+    if create_splits:
+        splits_path.mkdir(exist_ok=True)
+        # train
+        data = [
+            {
+                "sample_id": ids[0],
+                "patches_path": f"patches/{ids[0]}.h5",
+                "expr_path": f"adata/{ids[0]}.h5ad"
+            },
+        ]
+
+        df = pd.DataFrame(data)
+        csv_path = splits_path / "train_0.csv"
+        df.to_csv(csv_path, index=False)
+
+        # test
+        data = [
+            {
+                "sample_id": ids[1],
+                "patches_path": f"patches/{ids[1]}.h5",
+                "expr_path": f"adata/{ids[1]}.h5ad"
+            },
+        ]
+
+        df = pd.DataFrame(data)
+        csv_path = splits_path / "test_0.csv"
+        df.to_csv(csv_path, index=False)
+
+        # var_50genes.json
+        from read_gene_data import get_k_genes_from_df
+        adata_paths = [adata_path / f"{ids[i]}.h5ad" for i in range(len(ids))]
+        get_k_genes_from_df(adata_paths, 50, 'var', sub_dir / 'var_50genes.json')
+    
 
 
 if __name__ == "__main__":
@@ -146,13 +195,19 @@ if __name__ == "__main__":
     login()
     csv_path = "hf://datasets/MahmoodLab/hest/HEST_v1_3_0.csv"
     organs =  ["Breast", "Kidney", "Liver", "Lung"]
-    # suffixes = [".h5ad", ".h5", "_patch_vis.jpg"]
-    suffixes = [".h5ad"]
+    suffixes = [".h5ad", ".h5", "_patch_vis.jpg"]
 
-    subdatasets = download_with_filter(args, csv_path, organs, suffixes)
 
-    for sub in subdatasets:
-        to_stflow_format(sub)
+    with open("selected_ids.json", "r", encoding="utf-8") as file:
+        selected_ids = json.load(file)
+
+    # selected_ids = None 
+
+    subdatasets = download_with_filter(args, csv_path, organs, suffixes, selected_ids)
+
+    for organ, sub_ids in subdatasets.items():
+        sub, ids = sub_ids
+        to_stflow_format(sub, ids, create_splits=selected_ids is not None)
 
     
     
