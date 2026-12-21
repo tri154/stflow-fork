@@ -98,6 +98,7 @@ def download_with_filter(args, csv_path, organs, suffixes, selected_ids=None):
         else:
             ids = df['id'].values
 
+        print("=" * 10)
         print(organ, len(ids))
 
         list_patterns = [

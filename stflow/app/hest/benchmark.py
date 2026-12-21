@@ -269,7 +269,8 @@ if __name__ == "__main__":
     os.makedirs(save_dir, exist_ok=True)
 
     encoders = []
-    weights_root = get_path(args.weights_root)
+    # weights_root = get_path(args.weights_root)
+    weights_root = args.weights_root
     for enc_name in args.encoders:
         encoders.append(LazyEncoder(enc_name, weights_root=weights_root))
 
@@ -279,7 +280,8 @@ if __name__ == "__main__":
         # if dataset not in {"CCRCC", "COAD", "HCC", "IDC", "LUNG", "LYMPH_IDC", "PAAD", "PRAD", "READ", "SKCM"}:
         #     continue
 
-        source_dataroot = os.path.join(get_path(args.source_dataroot), dataset)
+        # source_dataroot = os.path.join(get_path(args.source_dataroot), dataset)
+        source_dataroot = os.path.join(args.source_dataroot, dataset)
         enc_perfs = []
         for enc in encoders:
             exp_save_dir = os.path.join(save_dir, dataset, enc.name)
