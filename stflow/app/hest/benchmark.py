@@ -250,10 +250,10 @@ if __name__ == "__main__":
     precision = precisions.get(args.precision, torch.float32)
 
     #### download model checkpoints and dataset ####
-    snapshot_download(repo_id="MahmoodLab/hest-bench", repo_type='dataset', local_dir=args.weights_root, allow_patterns=['fm_v1/*'])
-    snapshot_download(repo_id="MahmoodLab/hest-bench", repo_type='dataset', local_dir=args.source_dataroot, ignore_patterns=['fm_v1/*'])
-    hf_hub_download("MahmoodLab/UNI", filename="pytorch_model.bin", local_dir=os.path.join(args.weights_root, "uni/"))
-    hf_hub_download("prov-gigapath/prov-gigapath", filename="pytorch_model.bin", local_dir=os.path.join(args.weights_root, "gigapath/"))
+    # snapshot_download(repo_id="MahmoodLab/hest-bench", repo_type='dataset', local_dir=args.weights_root, allow_patterns=['fm_v1/*'])
+    # snapshot_download(repo_id="MahmoodLab/hest-bench", repo_type='dataset', local_dir=args.source_dataroot, ignore_patterns=['fm_v1/*'])
+    # hf_hub_download("MahmoodLab/UNI", filename="pytorch_model.bin", local_dir=os.path.join(args.weights_root, "uni/"))
+    # hf_hub_download("prov-gigapath/prov-gigapath", filename="pytorch_model.bin", local_dir=os.path.join(args.weights_root, "gigapath/"))
 
     datasets = args.datasets
     if len(datasets) >= 1 and datasets[0] == '*':
@@ -276,8 +276,8 @@ if __name__ == "__main__":
     #### execute fn for each encoders and datasets and dump the results in a nested directory structure ###
     dataset_perfs = []
     for dataset in datasets:
-        if dataset not in {"CCRCC", "COAD", "HCC", "IDC", "LUNG", "LYMPH_IDC", "PAAD", "PRAD", "READ", "SKCM"}:
-            continue
+        # if dataset not in {"CCRCC", "COAD", "HCC", "IDC", "LUNG", "LYMPH_IDC", "PAAD", "PRAD", "READ", "SKCM"}:
+        #     continue
 
         source_dataroot = os.path.join(get_path(args.source_dataroot), dataset)
         enc_perfs = []
