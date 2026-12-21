@@ -19,6 +19,18 @@ from stflow.app.flow.test import test
 from stflow.hest_utils.utils import save_pkl
 
 
+def convert_numpy(obj):
+    if isinstance(obj, dict):
+        return {k: convert_numpy(v) for k, v in obj.items()}
+    elif isinstance(obj, list):
+        return [convert_numpy(v) for v in obj]
+    elif isinstance(obj, np.ndarray):
+        return obj.tolist()
+    elif isinstance(obj, np.generic):
+        return obj.item()
+    return obj
+
+
 def main(args, split_id, train_sample_ids, test_sample_ids, val_save_dir, checkpoint_save_dir):
     normalize_method = get_normalize_method(args.normalize_method)
 
@@ -114,6 +126,7 @@ def main(args, split_id, train_sample_ids, test_sample_ids, val_save_dir, checkp
                 best_pearson = val_perf_dict["all"]['pearson_mean']
                 best_val_dict = val_perf_dict
                 for patch_name, dataset_res in val_perf_dict.items():
+                    dataset_res = convert_numpy(dataset_res)
                     with open(os.path.join(val_save_dir, f'{patch_name}_results.json'), 'w') as f:
                         json.dump(dataset_res, f, sort_keys=True, indent=4)
                 
@@ -170,6 +183,7 @@ def run(args):
         p_corrs = kfold_results['pearson_corrs']
         p_corrs = sorted(p_corrs, key=itemgetter('mean'), reverse=True)
         kfold_results['pearson_corrs'] = p_corrs
+        kfold_results = convert_numpy(kfold_results)
         json.dump(kfold_results, f, sort_keys=True, indent=4)
 
 

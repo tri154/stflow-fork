@@ -9,3 +9,5 @@ h5py
 scanpy
 mygene
 scprep
+torch_geometric
+scvi-tools
