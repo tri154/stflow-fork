@@ -83,6 +83,7 @@ def merge_dict(main_dict, new_dict, value_fn = None):
 
 
 def get_path(path):
+    return path
     
     def get_path_relative(file, path) -> str:
         curr_dir = os.path.dirname(os.path.abspath(file))
