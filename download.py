@@ -136,15 +136,14 @@ def to_stflow_format(sub_dir, ids, create_splits=False):
     new_adata_path = adata_path.parent / "adata"
     if adata_path.exists() and not new_adata_path.exists():
         adata_path.rename(new_adata_path)
-    else:
-        adata_path = new_adata_path
+    adata_path = new_adata_path
+
 
     # patches vis
     new_vis_path = vis_path.parent / Path("patches/vis")
     if vis_path.exists() and not new_vis_path.exists():
         shutil.move(vis_path, new_vis_path)
-    else:
-        vis_path = new_vis_path
+    vis_path = new_vis_path
 
     # splits
     if create_splits:
