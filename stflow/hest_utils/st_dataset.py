@@ -40,8 +40,25 @@ def load_adata(expr_path, genes = None, barcodes = None, normalize_method=normal
     adata = sc.read_h5ad(expr_path)
     if barcodes is not None:
         adata = adata[barcodes]
+
     if genes is not None:
+        missing_genes = [g for g in genes if g not in adata.var_names]
+        if missing_genes:
+            from scipy.sparse import csr_matrix, hstack
+            n_cells = adata.n_obs
+            zero_matrix = csr_matrix((n_cells, len(missing_genes)))
+            adata_missing = sc.AnnData(
+                X=zero_matrix,
+                obs=adata.obs.copy(),
+                var=pd.DataFrame(index=missing_genes)
+            )
+            adata = sc.concat([adata, adata_missing], axis=1, join="outer")
+
         adata = adata[:, genes]
+
+    # if genes is not None:
+    #     adata = adata[:, genes]
+
     if normalize_method is not None:
         adata = normalize_method(adata)
     return adata.to_df()

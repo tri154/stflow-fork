@@ -175,10 +175,6 @@ def to_stflow_format(sub_dir, ids, create_splits=False):
         csv_path = splits_path / "test_0.csv"
         df.to_csv(csv_path, index=False)
 
-        # var_50genes.json
-        from read_gene_data import get_k_genes_from_df
-        adata_paths = [adata_path / f"{ids[i]}.h5ad" for i in range(len(ids))]
-        get_k_genes_from_df(adata_paths, 50, 'var', sub_dir / 'var_50genes.json')
     
 
 
@@ -208,6 +204,27 @@ if __name__ == "__main__":
     for organ, sub_ids in subdatasets.items():
         sub, ids = sub_ids
         to_stflow_format(sub, ids, create_splits=selected_ids is not None)
+
+    # create the same var_50genes.json for all subsets.
+    organ2genes = dict()
+    from read_gene_data import get_k_genes_from_df
+    for organ, sub_ids in subdatasets.items():
+        sub_dir = Path(sub_ids[0])
+        adata_paths = sub_dir / 'adata'
+        adata_paths = [adata_paths / f"{id}.h5ad" for id in sub_ids[1]]
+        genes = get_k_genes_from_df(adata_paths, 50, 'var', sub_dir / 'selected_var_50genes.json')
+        organ2genes[organ] = genes
+
+    all_genes = set()
+    for i in organ2genes.values():
+        all_genes = all_genes | set(i)
+
+    json_dict = {'genes': list(all_genes)}
+    for organ, sub_ids in subdatasets.items():
+        save_dir = Path(sub_ids[0]) / 'var_50genes.json'
+        with open(save_dir, mode='w') as json_file:
+            json.dump(json_dict, json_file)
+
 
     
     

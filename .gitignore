@@ -2,3 +2,4 @@ filtered_datasets
 stflow.egg-info
 pyrefly.toml
 dataset
+__pycache__

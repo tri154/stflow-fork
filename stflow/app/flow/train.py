@@ -71,7 +71,14 @@ def main(args, split_id, train_sample_ids, test_sample_ids, val_save_dir, checkp
     ]
 
     device = args.device
-    model = Denoiser(args).to(device)
+    model = Denoiser(args)
+
+    if args.load_path is not None:
+        state_dict = torch.load(args.load_path, map_location=device)
+        print(f"load model from {args.load_path} .")
+        model.load_state_dict(state_dict)
+
+    model.to(device)
 
     diffusier = Interpolant(
         args.prior_sampler, 
@@ -199,6 +206,7 @@ if __name__ == '__main__':
     parser.add_argument('--feature_encoder', type=str, default='uni_v1_official', help="uni_v1_official | resnet50_trunc | ciga | gigapath")
     parser.add_argument('--normalize_method', type=str, default="log1p")
     parser.add_argument('--exp_code', type=str, default="test")
+    parser.add_argument('--load_path', type=str, default=None)
     
     # training hyperparameters
     parser.add_argument('--device', type=int, default=0)
