@@ -95,6 +95,7 @@ class MultiHESTDataset(Dataset):
         self.sp_datasets = []
         self.n_chunks, self.sample_times = [], sample_times
         self.patch_sampler = PatchSampler(distribution)
+        self.n_genes = None
 
         for i, dataset in enumerate(self.dataset_list):
             data_dict, _ = read_assets_from_h5(dataset.h5_path)
@@ -104,6 +105,8 @@ class MultiHESTDataset(Dataset):
 
             with open(os.path.join(dataset.gene_list_path), 'r') as f:
                 genes = json.load(f)['genes']
+            if self.n_genes is None:
+                self.n_genes = len(genes)
 
             labels = load_adata(dataset.h5ad_path, genes=genes, barcodes=barcodes, normalize_method=normalize_method)
             labels = labels.values

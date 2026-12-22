@@ -71,6 +71,7 @@ def main(args, split_id, train_sample_ids, test_sample_ids, val_save_dir, checkp
     ]
 
     device = args.device
+    args.n_genes = train_dataset.n_genes
     model = Denoiser(args)
 
     if args.load_path is not None:
