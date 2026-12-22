@@ -140,6 +140,10 @@ def predict_single_split(train_split, test_split, args, save_dir, dataset_name, 
     with open(os.path.join(save_dir, 'config.json'), 'w') as f:
         json.dump(vars(args), f, sort_keys=True, indent=4)
 
+    if not getattr(args, 'run_probe', False):
+        print('Embedding only: skipping linear probe evaluation')
+        return None
+
     #### Linear Probe Evaluation ####
     print(f"Linear Probe Evaluation with Sklearn")
     
@@ -205,6 +209,8 @@ def predict_folds(args, exp_save_dir, enc, dataset_name, device, precision, sour
         kfold_save_dir = os.path.join(exp_save_dir, f'split{i}')
         os.makedirs(kfold_save_dir, exist_ok=True)
         linprobe_results = predict_single_split(train_split, test_split, args, kfold_save_dir, dataset_name, lazy_enc=enc, device=device, precision=precision, source_dataroot=source_dataroot)
+        if linprobe_results is None:
+            return None
         libprobe_results_arr.append(linprobe_results)
     
     kfold_results = merge_fold_results(libprobe_results_arr)
@@ -240,6 +246,7 @@ if __name__ == "__main__":
     parser.add_argument('--latent_dim', type=int, default=256, help='dimensionality reduction latent dimension')
     parser.add_argument('--encoders', nargs='+', default=["uni_v1_official"], help='All the encoders to benchmark:uni_v1_official,resnet50_trunc,ciga_loader')
     parser.add_argument('--datasets', nargs='+', default=["LUNG"], help='Datasets from source_dataroot to use during benchmark')
+    parser.add_argument('--run_probe', action='store_true', default=False, help='Run linear probe evaluation after embedding (default: only save embeddings)')
     args = parser.parse_args()
 
     set_random_seed(args.seed)
@@ -289,6 +296,8 @@ if __name__ == "__main__":
 
             os.makedirs(exp_save_dir, exist_ok=True)
             enc_results = predict_folds(args, exp_save_dir, enc, dataset, device, precision, source_dataroot)
+            if enc_results is None:
+                continue
             
             enc_perfs.append({
                 'encoder_name': enc.name,
@@ -296,15 +305,15 @@ if __name__ == "__main__":
                 'pearson_std': enc_results['pearson_std'], 
             })
             
-        with open(os.path.join(save_dir, dataset, 'enc_results.json'), 'w') as f:
-            #enc_perf = sorted(enc_perf.items(), key=lambda x: x[1]['pearson_mean'])
-            enc_perfs = sorted(enc_perfs, key=itemgetter('pearson_mean'), reverse=True)
-            json.dump({'results': enc_perfs}, f, sort_keys=True, indent=4)
-            
-        dataset_perfs.append({
-            'dataset_name': dataset,
-            'results': enc_perfs
-        })
+        if enc_perfs:
+            with open(os.path.join(save_dir, dataset, 'enc_results.json'), 'w') as f:
+                #enc_perf = sorted(enc_perf.items(), key=lambda x: x[1]['pearson_mean'])
+                enc_perfs = sorted(enc_perfs, key=itemgetter('pearson_mean'), reverse=True)
+                json.dump({'results': enc_perfs}, f, sort_keys=True, indent=4)
+            dataset_perfs.append({
+                'dataset_name': dataset,
+                'results': enc_perfs
+            })
         
     perf_per_enc = {}
     for dataset_perf in dataset_perfs:
@@ -315,5 +324,6 @@ if __name__ == "__main__":
         perf_per_enc[key] = np.mean(val)
     perf_per_enc = sorted(perf_per_enc, key=lambda item: item[1], reverse=True)
         
-    with open(os.path.join(save_dir, 'dataset_results.json'), 'w') as f:
-        json.dump({'results': dataset_perfs, 'average': perf_per_enc}, f, sort_keys=True, indent=4)
+    if dataset_perfs:
+        with open(os.path.join(save_dir, 'dataset_results.json'), 'w') as f:
+            json.dump({'results': dataset_perfs, 'average': perf_per_enc}, f, sort_keys=True, indent=4)
