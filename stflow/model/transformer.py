@@ -49,10 +49,12 @@ class MLPAttnEdgeAggregation(FrameAveraging):
             proj_drop=0.,
             attn_drop=0.,
             activation='gelu',
+            n_genes=50,
         ):
         super(MLPAttnEdgeAggregation, self).__init__(dim=2)
         
         self.d_head, self.d_edge_head, self.n_heads = d_model // n_heads, d_edge_model // n_heads, n_heads
+        self.n_genes = n_genes
 
         self.layernorm_qkv = nn.Sequential(
             nn.LayerNorm(d_model),
@@ -61,7 +63,7 @@ class MLPAttnEdgeAggregation(FrameAveraging):
 
         if activation == "swiglu":
             self.mlp_attn = SwiGLUPacked(
-                in_features=self.d_head*2+self.d_edge_head+50, hidden_features=d_model, 
+                in_features=self.d_head*2+self.d_edge_head+self.n_genes, hidden_features=d_model, 
                 out_features=1, drop=proj_drop, norm_layer=nn.LayerNorm
             )
             self.edge_trans = SwiGLUPacked(
@@ -74,7 +76,7 @@ class MLPAttnEdgeAggregation(FrameAveraging):
             )
         else:
             self.mlp_attn = Mlp(
-                in_features=self.d_head*2+self.d_edge_head+50, hidden_features=d_model, 
+                in_features=self.d_head*2+self.d_edge_head+self.n_genes, hidden_features=d_model, 
                 out_features=1, drop=proj_drop, norm_layer=nn.LayerNorm
             )
             self.edge_trans = Mlp(
@@ -145,7 +147,8 @@ class TransformerBlock(nn.Module):
 
         self.attn = MLPAttnEdgeAggregation(
             d_model=d_model, d_edge_model=d_edge_model, n_heads=n_heads, 
-            proj_drop=proj_drop, attn_drop=attn_drop, activation=activation
+            proj_drop=proj_drop, attn_drop=attn_drop, activation=activation,
+            n_genes=n_genes
         )
 
         if activation == "swiglu":
