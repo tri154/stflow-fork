@@ -95,7 +95,7 @@ def get_k_genes(adata_list, k: int, criteria: str, save_dir, min_cells_pct=0.10)
         raise NotImplementedError()
 
     if save_dir is not None:
-        json_dict = {'genes': list(top_k)}
+        json_dict = {'genes': sorted(list(top_k))}
         with open(save_dir, mode='w') as json_file:
             json.dump(json_dict, json_file)
 

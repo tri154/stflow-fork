@@ -219,7 +219,7 @@ if __name__ == "__main__":
     for i in organ2genes.values():
         all_genes = all_genes | set(i)
 
-    json_dict = {'genes': list(all_genes)}
+    json_dict = {'genes': sorted(list(all_genes))}
     for organ, sub_ids in subdatasets.items():
         save_dir = Path(sub_ids[0]) / 'var_50genes.json'
         with open(save_dir, mode='w') as json_file:
