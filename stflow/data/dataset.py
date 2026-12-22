@@ -59,6 +59,7 @@ class HESTDataset(Dataset):
         super().__init__()
 
         self.name = dataset.name
+        self.gene_list_path = dataset.gene_list_path
         data_dict, _ = read_assets_from_h5(dataset.h5_path)
         barcodes = data_dict["barcodes"].flatten().astype(str).tolist()
         coords = data_dict["coords"]
