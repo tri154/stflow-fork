@@ -11,3 +11,4 @@ mygene
 scprep
 torch_geometric
 scvi-tools
+einops

@@ -75,7 +75,7 @@ def main(args, split_id, train_sample_ids, test_sample_ids, val_save_dir, checkp
     model = Denoiser(args)
 
     if args.load_path is not None:
-        state_dict = torch.load(args.load_path, map_location=device)
+        state_dict = torch.load(args.load_path, map_location=torch.device(device), weights_only=True)
         print(f"load model from {args.load_path} .")
         model.load_state_dict(state_dict)
 
@@ -163,6 +163,147 @@ def main(args, split_id, train_sample_ids, test_sample_ids, val_save_dir, checkp
 
     return best_val_dict["all"]
 
+def main_test(args, split_id, train_sample_ids, test_sample_ids, val_save_dir, checkpoint_save_dir):
+    normalize_method = get_normalize_method(args.normalize_method)
+
+    print("Dataset Loading")
+    sample_id_paths = [
+        HESTDatasetPath(
+            name=sample_id,
+            h5_path=os.path.join(args.embed_dataroot, args.dataset, args.feature_encoder, f"fp32/{sample_id}.h5"),
+            h5ad_path=os.path.join(args.source_dataroot, args.dataset, f"adata/{sample_id}.h5ad"),
+            gene_list_path=os.path.join(args.source_dataroot, args.dataset, args.gene_list),
+        ) for sample_id in train_sample_ids
+    ]
+    train_dataset = MultiHESTDataset(sample_id_paths, 
+                                     distribution=args.patch_distribution, 
+                                     normalize_method=normalize_method,
+                                     sample_times=args.sample_times)
+    train_loader = torch.utils.data.DataLoader(train_dataset, batch_size=args.batch_size, collate_fn=padding_batcher())
+
+    # using the same train sample ids for validation
+    sample_id_paths = [
+        HESTDatasetPath(
+                name=sample_id,
+                h5_path=os.path.join(args.embed_dataroot, args.dataset, args.feature_encoder, f"fp32/{sample_id}.h5"),
+                h5ad_path=os.path.join(args.source_dataroot, args.dataset, f"adata/{sample_id}.h5ad"),
+                gene_list_path=os.path.join(args.source_dataroot, args.dataset, args.gene_list
+            ),
+        ) for sample_id in test_sample_ids
+    ]
+    val_loaders = [
+        torch.utils.data.DataLoader(
+            HESTDataset(
+                sample_id_path, distribution="constant_1.0", 
+                normalize_method=normalize_method,
+                sample_times=1
+            ),
+            batch_size=1, collate_fn=padding_batcher()
+        ) for sample_id_path in sample_id_paths
+    ]
+
+    device = args.device
+    args.n_genes = train_dataset.n_genes
+    model = Denoiser(args)
+
+    if args.load_path is not None:
+        state_dict = torch.load(args.load_path, map_location=torch.device(device), weights_only=True)
+        print(f"load model from {args.load_path} .")
+        model.load_state_dict(state_dict)
+
+    model.to(device)
+
+    diffusier = Interpolant(
+        args.prior_sampler, 
+        total_count=torch.tensor([args.zinb_total_count]),
+        logits=torch.tensor([args.zinb_logits]),
+        zi_logits=args.zinb_zi_logits,
+        normalize=args.prior_sampler != "gaussian",
+    )
+    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+
+    val_perf_dict, pred_dump = test(args, diffusier, model, val_loaders, return_all=True)
+    best_pearson = val_perf_dict["all"]['pearson_mean']
+    best_val_dict = val_perf_dict
+    for patch_name, dataset_res in val_perf_dict.items():
+        dataset_res = convert_numpy(dataset_res)
+        with open(os.path.join(val_save_dir, f'{patch_name}_results.json'), 'w') as f:
+            json.dump(dataset_res, f, sort_keys=True, indent=4)
+
+    return best_val_dict["all"]
+
+    print("Training")
+    best_pearson, best_val_dict = -1, None
+    early_stop_step = 0
+    epoch_iter = tqdm(range(1, args.epochs + 1), ncols=100)
+    for epoch in epoch_iter:
+        avg_loss = 0
+        model.train()
+
+        for step, batch in enumerate(train_loader):
+            batch = [x.to(device) for x in batch]
+            img_features, coords, gene_exp = batch
+
+            noisy_exp, t_steps = diffusier.corrupt_exp(gene_exp)
+            pred_exp, loss = model(
+                exp=noisy_exp, 
+                img_features=img_features, 
+                coords=coords, 
+                labels=gene_exp, 
+                t_steps=t_steps
+            )
+
+            optimizer.zero_grad()
+            model.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), args.clip_norm)
+            optimizer.step()
+
+            if args.use_wandb:
+                wandb.log({f"{args.dataset}/Train/{split_id}/loss": loss.cpu().item()})
+
+            avg_loss += loss.cpu().item()
+        
+        avg_loss /= len(train_loader)
+        epoch_iter.set_description(f"epoch: {epoch}, avg_loss: {avg_loss:.3f}")
+
+        if args.save_step > 0 and epoch % args.save_step == 0:
+            torch.save(model.state_dict(), os.path.join(checkpoint_save_dir, f"{epoch}.pth"))
+
+        if epoch % args.eval_step == 0 or epoch == args.epochs:
+            val_perf_dict, pred_dump = test(args, diffusier, model, val_loaders, return_all=True)
+            if val_perf_dict["all"]['pearson_mean'] > best_pearson:
+                best_pearson = val_perf_dict["all"]['pearson_mean']
+                best_val_dict = val_perf_dict
+                for patch_name, dataset_res in val_perf_dict.items():
+                    dataset_res = convert_numpy(dataset_res)
+                    with open(os.path.join(val_save_dir, f'{patch_name}_results.json'), 'w') as f:
+                        json.dump(dataset_res, f, sort_keys=True, indent=4)
+                
+                # save_pkl(os.path.join(val_save_dir, 'inference_dump.pkl'), pred_dump)
+                early_stop_step = 0
+                torch.save(model.state_dict(), os.path.join(checkpoint_save_dir, "best.pth"))
+
+            else:
+                early_stop_step += 1
+                if early_stop_step >= 20:
+                    print("Early stopping")
+                    break
+
+            if args.use_wandb:
+                for patch_name, dataset_res in val_perf_dict.items():
+                    wandb.log({
+                        f"{args.dataset}/Val/{split_id}/{patch_name}/pearson_mean": dataset_res['pearson_mean'],
+                        f"{args.dataset}/Val/{split_id}/{patch_name}/pearson_std": dataset_res['pearson_std'],
+                        f"{args.dataset}/Val/{split_id}/{patch_name}/l2_error_q1": dataset_res['l2_error_q1'],
+                        f"{args.dataset}/Val/{split_id}/{patch_name}/l2_error_q2": dataset_res['l2_error_q2'],
+                        f"{args.dataset}/Val/{split_id}/{patch_name}/l2_error_q3": dataset_res['l2_error_q3'],
+                        f"{args.dataset}/Val/{split_id}/{patch_name}/r2_score_q1": dataset_res['r2_score_q1'],
+                        f"{args.dataset}/Val/{split_id}/{patch_name}/r2_score_q2": dataset_res['r2_score_q2'],
+                        f"{args.dataset}/Val/{split_id}/{patch_name}/r2_score_q3": dataset_res['r2_score_q3'],
+                    })
+
+    return best_val_dict["all"]
 
 def run(args):
     # get train/test splits
@@ -184,7 +325,10 @@ def run(args):
         checkpoint_save_dir = os.path.join(kfold_save_dir, 'checkpoints')
         os.makedirs(checkpoint_save_dir, exist_ok=True)
 
-        results = main(args, i, train_sample_ids, test_sample_ids, kfold_save_dir, checkpoint_save_dir)
+        if args.test_only:
+            results = main_test(args, i, train_sample_ids, test_sample_ids, kfold_save_dir, checkpoint_save_dir)
+        else:
+            results = main(args, i, train_sample_ids, test_sample_ids, kfold_save_dir, checkpoint_save_dir)
         all_split_results.append(results)
 
     kfold_results = merge_fold_results(all_split_results)
@@ -194,7 +338,6 @@ def run(args):
         kfold_results['pearson_corrs'] = p_corrs
         kfold_results = convert_numpy(kfold_results)
         json.dump(kfold_results, f, sort_keys=True, indent=4)
-
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
@@ -209,6 +352,7 @@ if __name__ == '__main__':
     parser.add_argument('--normalize_method', type=str, default="log1p")
     parser.add_argument('--exp_code', type=str, default="test")
     parser.add_argument('--load_path', type=str, default=None)
+    parser.add_argument('--test_only', action='store_true')
     
     # training hyperparameters
     parser.add_argument('--device', type=int, default=0)
