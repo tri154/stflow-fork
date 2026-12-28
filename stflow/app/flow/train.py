@@ -140,6 +140,7 @@ def main(args, split_id, train_sample_ids, test_sample_ids, val_save_dir, checkp
                 
                 # save_pkl(os.path.join(val_save_dir, 'inference_dump.pkl'), pred_dump)
                 early_stop_step = 0
+                torch.save(model.state_dict(), os.path.join(checkpoint_save_dir, "best.pth"))
 
             else:
                 early_stop_step += 1
